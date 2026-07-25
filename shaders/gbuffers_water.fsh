@@ -25,6 +25,7 @@ in vec3 Normal;
 in mat3 TBN;
 
 in vec3 WorldPosition;
+in float WaveHeight;
 
 flat in int BlockID;
 
@@ -80,20 +81,31 @@ void main(){
     FragColor.a = 1.0;
     
     if (BlockID == 1002){
-        float PointHeight = CalculateHeight(WorldPosition.xz);
-
-        vec2 CalculatedNormal = (vec2(
+        // Gunakan normal yang sudah dihitung di vertex shader untuk gelombang utama
+        // Tambahkan detail noise dari texture untuk riak kecil
+        float noiseDetail = CalculateHeight(WorldPosition.xz) * 0.3;
+        
+        // Gabungkan normal dari vertex shader dengan detail noise
+        vec3 vertexNormal = normalize(Normal);
+        vec2 noiseNormal = (vec2(
             CalculateHeight(WorldPosition.xz + vec2(NormalSampleOffset, 0.0)),
             CalculateHeight(WorldPosition.xz + vec2(0.0, NormalSampleOffset))
-        ) - PointHeight) / NormalSampleOffset;
-        vec3 NormalizedCalculated = normalize(vec3(CalculatedNormal, 40.0));
-
-        FragNormal = vec4(normalize(TBN * NormalizedCalculated)*0.5 + 0.5, 1);
+        ) - noiseDetail) / NormalSampleOffset;
+        
+        vec3 noiseNormalVec = normalize(vec3(noiseNormal, 40.0));
+        
+        // Blend antara normal gelombang besar dan detail riak
+        vec3 finalNormal = normalize(mix(vertexNormal, noiseNormalVec, 0.4));
+        
+        FragNormal = vec4(finalNormal*0.5 + 0.5, 1);
     } else {
         FragNormal = vec4(normalize(TBN * texture(normals, TexCoord).rgb*2.0 - 1.0)*0.5 + 0.5, 1);
     }
 
-    FragSpecular = vec4(0.88, 1.0, 0.0, 1.0); // Hardcoded: high smoothness (R) for visible reflections, full reflectance chance (G)
+    // Tingkatkan specular untuk puncak gelombang
+    float specularIntensity = 0.88 + abs(WaveHeight) * 0.5;
+    specularIntensity = clamp(specularIntensity, 0.88, 1.0);
+    FragSpecular = vec4(specularIntensity, 1.0, 0.0, 1.0);
 
 	if (FragColor.a < alphaTestRef) discard;
 }

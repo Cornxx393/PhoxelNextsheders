@@ -371,6 +371,12 @@ vec3 RT_GetOutgoingLight(RayStruct Ray, HitDataStruct HitData){
     vec3 TotalLight = vec3(0.0);
 
     TotalLight += RT_SampleCelestialLight(Ray, HitData);
+    
+    // Add emission from the hit surface itself (for glowing blocks)
+    // This makes light blocks actually emit light into the scene
+    if (HitData.Material.Emission > 0.0){
+        TotalLight += HitData.Material.Color * HitData.Material.Emission * BlocklightLumenosity * Materials_Emission;
+    }
 
     return TotalLight;
 }

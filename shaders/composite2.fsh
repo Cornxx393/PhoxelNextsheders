@@ -13,6 +13,11 @@ uniform sampler2D colortex0; // Raster Albedo
 uniform sampler2D colortex3; // Accumulation
 uniform sampler2D colortex4; // Previous Depth
 
+#ifdef Post_SVGF
+uniform sampler2D colortex10; // SVGF History Color
+uniform sampler2D colortex11; // SVGF History Variance/Depth/Normal/Age
+#endif
+
 uniform sampler2D colortex5; // Screen normals
 
 uniform sampler2D colortex7; // Volume Lighting
@@ -27,17 +32,33 @@ in vec2 FragCoord;
 layout(location = 0) out vec4 AccumulatedColor;
 layout(location = 1) out vec4 StoreColor;
 layout(location = 2) out float StoreDepth; // Depth
+#ifdef Post_SVGF
+/* RENDERTARGETS: 0,3,4,10,11 */
+layout(location = 3) out vec4 SVGF_ColorHistory;
+layout(location = 4) out vec4 SVGF_HistoryData; // .rgb = Normal, .a packed with Variance/Depth/Age
+#endif
 /*
     const int colortex3Format = RGBA16F;
     const bool colortex3Clear = false;
 
     const int colortex4Format = R16;
     const bool colortex4Clear = false;
+    
+    #ifdef Post_SVGF
+    const int colortex10Format = RGBA16F;
+    const bool colortex10Clear = false;
+    
+    const int colortex11Format = RGBA16F;
+    const bool colortex11Clear = false;
+    #endif
 */
 
 // Includes //
 #include Utility/SpaceConversion.glsl
 #include Utility/Blur.glsl
+#ifdef Post_SVGF
+    #include Utility/SVGF.glsl
+#endif
 
 // Code //
 #ifdef Post_Denoising_Surfaces
@@ -128,6 +149,48 @@ void main(){
         }
     #else
         vec3 CombinedColor = texture(colortex8, FragCoord).rgb + texture(colortex9, FragCoord).rgb;
+    #endif
+
+    // Apply SVGF denoising if enabled
+    #ifdef Post_SVGF
+        if (ScreenPos.z != 1.0){
+            // Reconstruct previous SVGF history
+            SVGF_History PreviousSVGF;
+            vec4 PrevHistoryData = texture(colortex11, PrevScreenPos.xy);
+            PreviousSVGF.Color = texture(colortex10, PrevScreenPos.xy).rgb;
+            PreviousSVGF.Normal = PrevHistoryData.rgb;
+            PreviousSVGF.Variance = PrevHistoryData.a;
+            PreviousSVGF.Depth = LinearizeDepthFast(texture(colortex4, PrevScreenPos.xy).r);
+            PreviousSVGF.Age = int(PrevHistoryData.a * 255.0); // Packed age
+            
+            // Apply A-SVGF or standard SVGF
+            #ifdef Post_SVGF_Method_ASVGF
+                SVGF_History Result = ASVGF_Process(
+                    colortex8, FragCoord, PreviousSVGF,
+                    Post_SVGF_SpatialRadius_Min, Post_SVGF_SpatialRadius_Max, Post_SVGF_SpatialSamples
+                );
+            #else
+                SVGF_History Result = SVGF_Process(
+                    colortex8, FragCoord, PreviousSVGF,
+                    Post_SVGF_SpatialRadius_Min, Post_SVGF_SpatialSamples, 0.9
+                );
+            #endif
+            
+            // Add global illumination and store results
+            vec3 GIColor = texture(colortex9, FragCoord).rgb;
+            #ifdef Post_Denoising_Surfaces
+                GIColor = Denoise_GetSample(colortex9, FragCoord, Post_Denoising_Surfaces_Radius, Post_Denoising_Surfaces_Samples, LinearDepth, Normal);
+            #endif
+            
+            SVGF_ColorHistory = vec4(Result.Color + GIColor, 1.0);
+            SVGF_HistoryData = vec4(Result.Normal, Result.Variance);
+            
+            // Use SVGF result for final color
+            StoreColor = vec4(Result.Color + GIColor, HistoryWeight);
+        } else {
+            SVGF_ColorHistory = vec4(CombinedColor, 1.0);
+            SVGF_HistoryData = vec4(Normal, 0.0);
+        }
     #endif
 
     StoreColor = vec4(mix(CombinedColor, PreviousColor, HistoryWeight), HistoryWeight);

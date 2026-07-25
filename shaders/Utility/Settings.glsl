@@ -32,6 +32,15 @@
         #define Post_Denoising_Surfaces
         #define Post_Denoising_Surfaces_Radius 2.0 // [1.0 1.5 2.0 2.5 3.0 4.0]
         #define Post_Denoising_Surfaces_Samples 6 // [4 5 6 8 10]
+        
+        // Advanced SVGF Denoising //
+        // Spatiotemporal Variance-Guided Filtering for superior noise reduction
+        // A-SVGF automatically adjusts filter strength based on local variance
+        #define Post_SVGF
+        #define Post_SVGF_Method_ASVGF // Options: SVGF or ASVGF (Adaptive)
+        #define Post_SVGF_SpatialRadius_Min 1.5 // [1.0 1.5 2.0 2.5 3.0]
+        #define Post_SVGF_SpatialRadius_Max 4.0 // [3.0 3.5 4.0 4.5 5.0]
+        #define Post_SVGF_SpatialSamples 8 // [4 6 8 10 12]
 
     // Depth of Field //
         // #define Post_DOF
